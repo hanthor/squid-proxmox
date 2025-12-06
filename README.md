@@ -1,3 +1,6 @@
+# This is quickly becoming my personal infrastructure repo playbook thing
+
+
 # Proxmox Squid Proxy & Container Mirror
 
 This Ansible project automates the deployment of a caching proxy (Squid) and a container registry mirror (Docker, GHCR, Quay) on a Proxmox LXC container. It also configures remote clients (Fedora/Debian/Ubuntu) to use these services and establishes an SSH mesh between all nodes.
