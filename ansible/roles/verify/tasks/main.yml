@@ -1,0 +1,82 @@
+---
+- name: Test DNS Resolution (System Resolver)
+  command: getent hosts google.com
+  register: dns_test
+  ignore_errors: true
+  changed_when: false
+  tags: [dns, never]
+
+- name: Test Proxy Connectivity (via Environment)
+  shell: |
+    if [ -f /etc/profile.d/proxy.sh ]; then
+      . /etc/profile.d/proxy.sh
+    fi
+    curl -I https://www.google.com
+  register: proxy_test
+  ignore_errors: true
+  changed_when: false
+  tags: [proxy, http, never]
+
+# --- Container Runtime Checks ---
+- name: Check for Podman
+  command: which podman
+  register: podman_check
+  ignore_errors: true
+  changed_when: false
+  tags: [docker, podman, containers, never]
+
+- name: Test Podman Pull (Docker Hub Mirror)
+  command: podman pull docker.io/library/alpine:latest
+  when: podman_check.rc == 0
+  register: podman_pull_docker
+  ignore_errors: true
+  changed_when: false
+  tags: [docker, podman, mirrors, never]
+
+- name: Check for Docker
+  command: which docker
+  register: docker_check
+  ignore_errors: true
+  changed_when: false
+  tags: [docker, containers, never]
+
+- name: Test Docker Pull (Docker Hub Mirror)
+  command: docker pull alpine:latest
+  when: docker_check.rc == 0
+  register: docker_pull_docker
+  ignore_errors: true
+  changed_when: false
+  tags: [docker, mirrors, never]
+
+# --- Mirror Reachability Checks ---
+- name: Test Mirror Reachability (Docker Hub - 5000)
+  uri: { url: "http://192.168.0.10:5000/v2/", method: GET, status_code: 200 }
+  register: mirror_docker
+  ignore_errors: true
+  tags: [docker, mirrors, never]
+
+- name: Test Mirror Reachability (GHCR - 5001)
+  uri: { url: "http://192.168.0.10:5001/v2/", method: GET, status_code: [200, 401] } # GHCR might auth challenge
+  register: mirror_ghcr
+  ignore_errors: true
+  tags: [docker, mirrors, never]
+
+- name: Test Mirror Reachability (Quay - 5002)
+  uri: { url: "http://192.168.0.10:5002/v2/", method: GET, status_code: 200 }
+  register: mirror_quay
+  ignore_errors: true
+  tags: [docker, mirrors, never]
+
+- name: Display Verification Results
+  debug:
+    msg:
+      - "DNS Resolution: {{ 'PASS' if dns_test is defined and dns_test.rc | default(-1) == 0 else 'FAIL/SKIP' }}"
+      - "Proxy HTTPS: {{ 'PASS' if proxy_test is defined and proxy_test.rc | default(-1) == 0 else 'FAIL/SKIP' }}"
+      - "Podman Installed: {{ 'YES' if podman_check is defined and podman_check.rc | default(-1) == 0 else 'NO/SKIP' }}"
+      - "Podman Pull: {{ 'PASS' if podman_pull_docker is defined and podman_pull_docker.rc | default(-1) == 0 else 'SKIP/FAIL' }}"
+      - "Docker Installed: {{ 'YES' if docker_check is defined and docker_check.rc | default(-1) == 0 else 'NO/SKIP' }}"
+      - "Docker Pull: {{ 'PASS' if docker_pull_docker is defined and docker_pull_docker.rc | default(-1) == 0 else 'SKIP/FAIL' }}"
+      - "Mirror (Docker Hub): {{ 'PASS' if mirror_docker is defined and mirror_docker.status | default(0) == 200 else 'FAIL/SKIP' }}"
+      - "Mirror (GHCR): {{ 'PASS' if mirror_ghcr is defined and mirror_ghcr.status | default(0) in [200, 401] else 'FAIL/SKIP' }}"
+      - "Mirror (Quay): {{ 'PASS' if mirror_quay is defined and mirror_quay.status | default(0) == 200 else 'FAIL/SKIP' }}"
+  tags: [always, never]

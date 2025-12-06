@@ -1,0 +1,12 @@
+---
+proxy_server_ip: "192.168.0.10"
+proxy_port: "3128"
+dns_server_ip: "192.168.0.10"
+registry_mirror_ip: "192.168.0.10"
+registry_port_docker: "5000"
+registry_port_ghcr: "5001"
+registry_port_quay: "5002"
+ca_cert_port: "8000"
+trusted_connections: '("Edoras" "Wired connection 1" "System eth0")'
+upstream_dns_fallback: "1.1.1.1"
+domain_search: "local"

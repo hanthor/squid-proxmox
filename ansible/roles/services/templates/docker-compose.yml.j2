@@ -1,0 +1,95 @@
+version: '3.8'
+
+services:
+  technitium:
+    image: technitium/dns-server:latest
+    container_name: technitium-dns
+    hostname: technitium-dns
+    ports:
+      - "53:53/udp"
+      - "53:53/tcp"
+      - "5380:5380/tcp" # Web Console
+    environment:
+      - DNS_SERVER_DOMAIN=dns.local
+      - DNS_SERVER_ADMIN_PASSWORD={{ technitium_password | default('admin') }}
+    volumes:
+      - technitium-config:/etc/dns
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+  squid:
+    build: ./squid
+    container_name: squid-proxy
+    ports:
+      - "3128:3128"
+    volumes:
+      - squid-cache:/var/cache/squid
+      - ./squid/squid.conf:/etc/squid/squid.conf
+      - ./squid/ssl_cert:/etc/squid/ssl_cert
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+  registry:
+    image: registry:2
+    container_name: container-mirror
+    ports:
+      - "5000:5000"
+    environment:
+      REGISTRY_PROXY_REMOTEURL: https://registry-1.docker.io
+      # REGISTRY_PROXY_USERNAME: {{ registry_username | default('') }}
+      # REGISTRY_PROXY_PASSWORD: {{ registry_password | default('') }}
+    volumes:
+      - registry-data:/var/lib/registry
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+  registry-ghcr:
+    image: registry:2
+    container_name: container-mirror-ghcr
+    ports:
+      - "5001:5000"
+    environment:
+      REGISTRY_PROXY_REMOTEURL: https://ghcr.io
+    volumes:
+      - registry-ghcr-data:/var/lib/registry
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+  registry-quay:
+    image: registry:2
+    container_name: container-mirror-quay
+    ports:
+      - "5002:5000"
+    environment:
+      REGISTRY_PROXY_REMOTEURL: https://quay.io
+    volumes:
+      - registry-quay-data:/var/lib/registry
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+  cert-server:
+    image: nginx:alpine
+    container_name: cert-server
+    ports:
+      - "8000:80"
+    volumes:
+      - ./squid/ssl_cert:/usr/share/nginx/html:ro
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+networks:
+  proxy_net:
+    driver: bridge
+
+volumes:
+  technitium-config:
+  squid-cache:
+  registry-data:
+  registry-ghcr-data:
+  registry-quay-data:

@@ -1,0 +1,23 @@
+# Credentials and Secrets
+**/*.pem
+**/*.key
+**/*.pub
+!ansible/roles/ssh_mesh/buffer/*.pub
+ansible/inventory.yml
+ansible/group_vars/all.yml
+proxmox_lxc_ssh_key*
+
+# Ansible
+*.retry
+*.log
+ansible/buffer/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.env
+
+# OS
+.DS_Store
+Thumbs.db

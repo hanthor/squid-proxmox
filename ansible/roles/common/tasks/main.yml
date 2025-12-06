@@ -1,0 +1,16 @@
+---
+- name: Update apk cache
+  apk:
+    update_cache: yes
+
+- name: Install common dependencies
+  apk:
+    name:
+      - curl
+      - wget
+      - git
+      - ca-certificates
+      - gnupg
+      - openssl
+      - bind-tools
+    state: present

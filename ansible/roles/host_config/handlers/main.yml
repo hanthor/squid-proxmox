@@ -1,0 +1,6 @@
+---
+- name: update_ca_debian
+  command: update-ca-certificates
+
+- name: update_ca_redhat
+  command: update-ca-trust

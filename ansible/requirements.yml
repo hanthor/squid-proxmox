@@ -1,0 +1,4 @@
+---
+roles:
+  - name: artis3n.tailscale
+    version: 1.6.0

@@ -1,0 +1,28 @@
+all:
+  children:
+    proxmox:
+      hosts:
+        proxmox_node:
+          ansible_host: 192.168.0.5
+          ansible_user: root
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+    lxc_containers:
+      hosts:
+        proxmox_lxc:
+          ansible_host: 192.168.0.10
+          ansible_user: root
+          ansible_ssh_common_args: '-o IdentityFile=/home/james/.ssh/id_ed25519'
+    clients:
+      hosts:
+        karnataka-framework:
+          ansible_host: 100.104.213.39
+          ansible_user: james
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+        dilli-thinkpad:
+          ansible_host: 100.88.78.18
+          ansible_user: james
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+        himachal-ideapad:
+          ansible_host: 100.72.160.64
+          ansible_user: james
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa

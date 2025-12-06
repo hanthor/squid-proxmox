@@ -1,0 +1,53 @@
+---
+- name: Ensure .ssh directory exists
+  file:
+    path: /root/.ssh
+    state: directory
+    mode: '0700'
+  when: ansible_user_id == 'root'
+
+- name: Ensure .ssh directory exists (user)
+  file:
+    path: "~{{ ansible_user_id }}/.ssh"
+    state: directory
+    mode: '0700'
+  when: ansible_user_id != 'root'
+
+- name: Generate SSH key for the user
+  user:
+    name: "{{ ansible_user_id }}"
+    generate_ssh_key: yes
+    ssh_key_type: ed25519
+    ssh_key_file: .ssh/id_ed25519
+
+- name: Fetch public key
+  fetch:
+    src: "~{{ ansible_user_id }}/.ssh/id_ed25519.pub"
+    dest: "buffer/{{ inventory_hostname }}-id_ed25519.pub"
+    flat: yes
+
+- name: Distribute keys to all hosts
+  authorized_key:
+    user: "{{ ansible_user_id }}"
+    state: present
+    key: "{{ lookup('file', item) }}"
+  with_fileglob:
+    - "buffer/*-id_ed25519.pub"
+
+- name: Update /etc/hosts with mesh nodes
+  blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED: SSH MESH HOSTS"
+    block: |
+      {% for host in groups['all'] %}
+      # {{ host }}
+      {% if hostvars[host]['ansible_facts']['tailscale0']['ipv4']['address'] is defined %}
+      {{ hostvars[host]['ansible_facts']['tailscale0']['ipv4']['address'] }} {{ host }}
+      {% endif %}
+      {% if hostvars[host]['ansible_host'] is defined %}
+      {{ hostvars[host]['ansible_host'] }} {{ host }}
+      {% endif %}
+      {% endfor %}
+  become: true
+  tags: [ssh, mesh, hosts]
+

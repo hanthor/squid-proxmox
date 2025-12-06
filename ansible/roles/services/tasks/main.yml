@@ -1,0 +1,40 @@
+---
+- name: Create app directory
+  file:
+    path: /opt/homelab
+    state: directory
+    mode: '0755'
+
+- name: Copy Squid build context
+  copy:
+    src: "{{ playbook_dir }}/../docker/squid"
+    dest: /opt/homelab/
+    mode: '0755'
+
+- name: Generate Docker Compose file
+  template:
+    src: docker-compose.yml.j2
+    dest: /opt/homelab/docker-compose.yml
+
+
+- name: Generate self-signed CA for Squid
+  shell: |
+    mkdir -p /opt/homelab/squid/ssl_cert
+    openssl req -new -newkey rsa:2048 -days 365 -nodes -x509 \
+      -keyout /opt/homelab/squid/ssl_cert/myCA.pem \
+      -out /opt/homelab/squid/ssl_cert/myCA.pem \
+      -subj "/C=US/ST=State/L=City/O=Organization/CN=SquidCA"
+    chmod 644 /opt/homelab/squid/ssl_cert/myCA.pem
+    chmod 755 /opt/homelab/squid/ssl_cert
+  args:
+    creates: /opt/homelab/squid/ssl_cert/myCA.pem
+
+- name: Ensure correct permissions for Squid CA
+  file:
+    path: /opt/homelab/squid/ssl_cert/myCA.pem
+    mode: '0644'
+
+- name: Deploy Docker Compose stack
+  shell: docker compose up -d --build
+  args:
+    chdir: /opt/homelab

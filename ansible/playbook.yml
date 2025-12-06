@@ -1,0 +1,35 @@
+---
+- name: Provision Proxmox LXC
+  hosts: proxmox
+  gather_facts: true
+  become: true
+  vars:
+    nm_enabled: false
+    # proxmox_api_password: "{{ lookup('community.general.bitwarden', 'proxmox_password') }}"
+  roles:
+    - provision_lxc
+    - host_config
+
+- name: Setup Services on LXC
+  hosts: lxc_containers
+  become: true
+  vars:
+    # technitium_password: "{{ lookup('community.general.bitwarden', 'technitium_password') }}"
+  roles:
+    - common
+    - docker
+    - services
+    - verify
+
+- name: Configure Remote Clients
+  hosts: clients
+  become: true
+  roles:
+    - host_config
+    - verify
+
+- name: Setup SSH Mesh
+  hosts: all
+  become: true
+  roles:
+    - ssh_mesh

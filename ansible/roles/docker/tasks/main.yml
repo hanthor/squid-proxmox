@@ -1,0 +1,19 @@
+---
+- name: Install Docker and Docker Compose
+  apk:
+    name:
+      - docker
+      - docker-cli-compose
+    state: present
+
+- name: Add root user to docker group
+  user:
+    name: root
+    groups: docker
+    append: yes
+
+- name: Ensure Docker service is running
+  service:
+    name: docker
+    state: started
+    enabled: yes
