@@ -1,0 +1,18 @@
+[Unit]
+Description=Technitium DNS Server
+After=network-online.target
+
+[Container]
+Image=docker.io/technitium/dns-server:latest
+ContainerName=technitium-dns
+HostName=technitium-dns
+Environment=DNS_SERVER_DOMAIN=dns.local
+Environment=DNS_SERVER_ADMIN_PASSWORD={{ technitium_password | default('admin') }}
+PublishPort=192.168.0.10:53:53/udp
+PublishPort=192.168.0.10:53:53/tcp
+PublishPort=5380:5380/tcp
+Volume=technitium-config.volume:/etc/dns
+Network=proxy.network
+
+[Service]
+Restart=always

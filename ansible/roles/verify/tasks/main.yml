@@ -1,82 +1,96 @@
 ---
 - name: Test DNS Resolution (System Resolver)
-  command: getent hosts google.com
-  register: dns_test
+  ansible.builtin.command: getent hosts google.com
+  register: verify_dns_test
   ignore_errors: true
   changed_when: false
-  tags: [dns, never]
+  tags: [dns]
 
 - name: Test Proxy Connectivity (via Environment)
-  shell: |
+  ansible.builtin.shell: |
     if [ -f /etc/profile.d/proxy.sh ]; then
       . /etc/profile.d/proxy.sh
     fi
     curl -I https://www.google.com
-  register: proxy_test
+  register: verify_proxy_test
   ignore_errors: true
   changed_when: false
-  tags: [proxy, http, never]
+  tags: [proxy, http]
+
+# --- Quadlet Service Status ---
+- name: Check Technitium Service Status
+  ansible.builtin.systemd:
+    name: technitium.service
+  register: verify_technitium_status
+  ignore_errors: true
+  tags: [services, dns]
+
+- name: Check Squid Service Status
+  ansible.builtin.systemd:
+    name: squid.service
+  register: verify_squid_status
+  ignore_errors: true
+  tags: [services, proxy]
+
+- name: Check Registry (Docker) Service Status
+  ansible.builtin.systemd:
+    name: registry-docker.service
+  register: verify_registry_docker_status
+  ignore_errors: true
+  tags: [services, mirrors]
 
 # --- Container Runtime Checks ---
 - name: Check for Podman
-  command: which podman
-  register: podman_check
+  ansible.builtin.command: podman --version
+  register: verify_podman_check
   ignore_errors: true
   changed_when: false
-  tags: [docker, podman, containers, never]
+  tags: [podman]
 
 - name: Test Podman Pull (Docker Hub Mirror)
-  command: podman pull docker.io/library/alpine:latest
-  when: podman_check.rc == 0
-  register: podman_pull_docker
+  ansible.builtin.command: podman pull docker.io/library/alpine:latest
+  when: verify_podman_check.rc == 0
+  register: verify_podman_pull_docker
   ignore_errors: true
   changed_when: false
-  tags: [docker, podman, mirrors, never]
-
-- name: Check for Docker
-  command: which docker
-  register: docker_check
-  ignore_errors: true
-  changed_when: false
-  tags: [docker, containers, never]
-
-- name: Test Docker Pull (Docker Hub Mirror)
-  command: docker pull alpine:latest
-  when: docker_check.rc == 0
-  register: docker_pull_docker
-  ignore_errors: true
-  changed_when: false
-  tags: [docker, mirrors, never]
+  tags: [podman, mirrors]
 
 # --- Mirror Reachability Checks ---
+# We assume localhost for these checks if running ON the server, or the proxy IP if running on client.
+# This variable logic might need refinement depending on where 'verify' runs.
+- name: Determine Test Target IP
+  ansible.builtin.set_fact:
+    verify_test_target: "{{ 'localhost' if inventory_hostname in groups['proxmox'] or inventory_hostname in groups['lxc_containers'] else hostvars['proxmox_lxc']['ansible_host'] }}"
+  tags: [always]
+
 - name: Test Mirror Reachability (Docker Hub - 5000)
-  uri: { url: "http://192.168.0.10:5000/v2/", method: GET, status_code: 200 }
-  register: mirror_docker
+  ansible.builtin.uri: { url: "http://{{ verify_test_target }}:5000/v2/", method: GET, status_code: 200 }
+  register: verify_mirror_docker
   ignore_errors: true
-  tags: [docker, mirrors, never]
+  tags: [mirrors]
 
 - name: Test Mirror Reachability (GHCR - 5001)
-  uri: { url: "http://192.168.0.10:5001/v2/", method: GET, status_code: [200, 401] } # GHCR might auth challenge
-  register: mirror_ghcr
+  ansible.builtin.uri: { url: "http://{{ verify_test_target }}:5001/v2/", method: GET, status_code: [200, 401] }
+  register: verify_mirror_ghcr
   ignore_errors: true
-  tags: [docker, mirrors, never]
+  tags: [mirrors]
 
 - name: Test Mirror Reachability (Quay - 5002)
-  uri: { url: "http://192.168.0.10:5002/v2/", method: GET, status_code: 200 }
-  register: mirror_quay
+  ansible.builtin.uri: { url: "http://{{ verify_test_target }}:5002/v2/", method: GET, status_code: 200 }
+  register: verify_mirror_quay
   ignore_errors: true
-  tags: [docker, mirrors, never]
+  tags: [mirrors]
 
 - name: Display Verification Results
-  debug:
+  ansible.builtin.debug:
     msg:
-      - "DNS Resolution: {{ 'PASS' if dns_test is defined and dns_test.rc | default(-1) == 0 else 'FAIL/SKIP' }}"
-      - "Proxy HTTPS: {{ 'PASS' if proxy_test is defined and proxy_test.rc | default(-1) == 0 else 'FAIL/SKIP' }}"
-      - "Podman Installed: {{ 'YES' if podman_check is defined and podman_check.rc | default(-1) == 0 else 'NO/SKIP' }}"
-      - "Podman Pull: {{ 'PASS' if podman_pull_docker is defined and podman_pull_docker.rc | default(-1) == 0 else 'SKIP/FAIL' }}"
-      - "Docker Installed: {{ 'YES' if docker_check is defined and docker_check.rc | default(-1) == 0 else 'NO/SKIP' }}"
-      - "Docker Pull: {{ 'PASS' if docker_pull_docker is defined and docker_pull_docker.rc | default(-1) == 0 else 'SKIP/FAIL' }}"
-      - "Mirror (Docker Hub): {{ 'PASS' if mirror_docker is defined and mirror_docker.status | default(0) == 200 else 'FAIL/SKIP' }}"
-      - "Mirror (GHCR): {{ 'PASS' if mirror_ghcr is defined and mirror_ghcr.status | default(0) in [200, 401] else 'FAIL/SKIP' }}"
-      - "Mirror (Quay): {{ 'PASS' if mirror_quay is defined and mirror_quay.status | default(0) == 200 else 'FAIL/SKIP' }}"
-  tags: [always, never]
+      - "DNS Resolution: {{ 'PASS' if verify_dns_test is defined and verify_dns_test.rc | default(-1) == 0 else 'FAIL/SKIP' }}"
+      - "Proxy HTTPS: {{ 'PASS' if verify_proxy_test is defined and verify_proxy_test.rc | default(-1) == 0 else 'FAIL/SKIP' }}"
+      - "Technitium Service: {{ 'PASS' if verify_technitium_status is defined and verify_technitium_status.status.ActiveState == 'active' else 'FAIL/SKIP (' ~ (verify_technitium_status.status.ActiveState | default('unknown')) ~ ')' }}"
+      - "Squid Service: {{ 'PASS' if verify_squid_status is defined and verify_squid_status.status.ActiveState == 'active' else 'FAIL/SKIP (' ~ (verify_squid_status.status.ActiveState | default('unknown')) ~ ')' }}"
+      - "Registry (Docker) Service: {{ 'PASS' if verify_registry_docker_status is defined and verify_registry_docker_status.status.ActiveState == 'active' else 'FAIL/SKIP' }}"
+      - "Podman Pull: {{ 'PASS' if verify_podman_pull_docker is defined and verify_podman_pull_docker.rc | default(-1) == 0 else 'SKIP/FAIL' }}"
+      - "Mirror (Docker Hub): {{ 'PASS' if verify_mirror_docker is defined and verify_mirror_docker.status | default(0) == 200 else 'FAIL/SKIP' }}"
+      - "Mirror (GHCR): {{ 'PASS' if verify_mirror_ghcr is defined and verify_mirror_ghcr.status | default(0) in [200, 401] else 'FAIL/SKIP' }}"
+      - "Mirror (Quay): {{ 'PASS' if verify_mirror_quay is defined and verify_mirror_quay.status | default(0) == 200 else 'FAIL/SKIP' }}"
+  tags: [always]

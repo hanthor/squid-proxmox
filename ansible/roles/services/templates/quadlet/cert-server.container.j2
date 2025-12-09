@@ -1,0 +1,13 @@
+[Unit]
+Description=Certificate Server
+After=network-online.target
+
+[Container]
+Image=docker.io/library/nginx:alpine
+ContainerName=cert-server
+PublishPort=8000:80
+Volume=/opt/homelab/squid/ssl_cert:/usr/share/nginx/html:ro
+Network=proxy.network
+
+[Service]
+Restart=always

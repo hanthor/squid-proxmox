@@ -1,0 +1,12 @@
+---
+- name: Install Podman
+  dnf:
+    name:
+      - podman
+    state: present
+
+- name: Ensure /etc/containers/systemd directory exists
+  file:
+    path: /etc/containers/systemd
+    state: directory
+    mode: '0755'

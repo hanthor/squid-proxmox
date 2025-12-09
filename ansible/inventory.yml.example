@@ -1,28 +1,43 @@
 all:
   children:
+    # Group for Proxmox hosts
     proxmox:
       hosts:
-        proxmox_node:
-          ansible_host: 192.168.0.5
-          ansible_user: root
-          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+        # Example Proxmox node
+        proxmox_node_example:
+          ansible_host: 192.168.1.10  # Replace with your Proxmox host IP or hostname
+          ansible_user: root         # Replace with your Proxmox SSH user (often root)
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa # Path to your SSH private key
+
+    # Group for LXC containers (e.g., on Proxmox)
     lxc_containers:
       hosts:
-        proxmox_lxc:
-          ansible_host: 192.168.0.10
-          ansible_user: root
-          ansible_ssh_common_args: '-o IdentityFile=/home/james/.ssh/id_ed25519'
+        # Example LXC container
+        lxc_container_example:
+          ansible_host: 192.168.1.20  # Replace with your LXC container IP or hostname
+          ansible_user: your_lxc_user # Replace with the SSH user for your LXC container
+          # If your SSH key is not the default, specify it here.
+          # ansible_ssh_private_key_file: ~/.ssh/id_ed25519
+          # Or if you need specific SSH arguments:
+          # ansible_ssh_common_args: '-o IdentityFile=/path/to/your/lxc_ssh_key'
+
+    # Group for client machines (e.g., workstations, other servers)
     clients:
       hosts:
-        karnataka-framework:
-          ansible_host: 100.104.213.39
-          ansible_user: james
-          ansible_ssh_private_key_file: ~/.ssh/id_rsa
-        dilli-thinkpad:
-          ansible_host: 100.88.78.18
-          ansible_user: james
-          ansible_ssh_private_key_file: ~/.ssh/id_rsa
-        himachal-ideapad:
-          ansible_host: 100.72.160.64
-          ansible_user: james
-          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+        # Example client machine 1
+        client_machine_1:
+          ansible_host: 192.168.1.30  # Replace with client 1 IP or hostname
+          ansible_user: your_client_user # Replace with the SSH user for client 1
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa # Path to your SSH private key
+
+        # Example client machine 2
+        client_machine_2:
+          ansible_host: 192.168.1.31  # Replace with client 2 IP or hostname
+          ansible_user: your_client_user # Replace with the SSH user for client 2
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa # Path to your SSH private key
+
+        # Example client machine 3
+        client_machine_3:
+          ansible_host: 192.168.1.32  # Replace with client 3 IP or hostname
+          ansible_user: your_client_user # Replace with the SSH user for client 3
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa # Path to your SSH private key

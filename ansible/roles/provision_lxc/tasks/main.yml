@@ -1,57 +1,85 @@
 ---
 - name: Ensure SSH key exists on Proxmox host
-  user:
+  ansible.builtin.user:
     name: root
-    generate_ssh_key: yes
+    generate_ssh_key: true
     ssh_key_bits: 2048
     ssh_key_file: .ssh/id_rsa
 
 - name: Check if LXC container exists
-  shell: pct list | grep {{ vmid | default('114') }}
+  ansible.builtin.shell: pct list | grep {{ vmid | default('114') }}
   register: lxc_check
-  ignore_errors: yes
+  ignore_errors: true
   changed_when: false
 
+- name: Update LXC template database
+  ansible.builtin.command: pveam update
+  when: lxc_check.rc != 0
+  changed_when: false
+
+- name: Download LXC template
+  ansible.builtin.command: "pveam download {{ storage | default('local') }} {{ ostemplate | default('local:vztmpl/centos-9-stream-default_20240828_amd64.tar.xz') | regex_replace('^.*:vztmpl/', '') }}"
+  register: template_download
+  failed_when:
+    - template_download.rc != 0
+    - "'already exists' not in template_download.stdout"
+  when: lxc_check.rc != 0
+  changed_when: template_download.rc == 0
+
 - name: Create LXC container
-  shell: |
+  ansible.builtin.shell: |
     pct create {{ vmid | default('114') }} \
-    {{ ostemplate | default('local:vztmpl/alpine-3.22-default_20250617_amd64.tar.xz') }} \
-    --hostname {{ hostname | default('squid-lxc') }} \
+    {{ ostemplate | default('local:vztmpl/centos-9-stream-default_20240828_amd64.tar.xz') }} \
+    --hostname {{ hostvars[groups['lxc_containers'][0]]['system_hostname'] | default(groups['lxc_containers'][0]) }} \
     --cores {{ cores | default('2') }} \
     --memory {{ memory | default('2048') }} \
     --swap {{ swap | default('512') }} \
     --rootfs {{ storage | default('local-zfs') }}:{{ disk | default('8') }} \
-    --net0 name=eth0,bridge={{ bridge | default('vmbr0') }},ip={{ ip | default('192.168.0.10') }}/24,gw={{ gw | default('192.168.0.1') }} \
+    --net0 name=eth0,bridge={{ bridge | default('vmbr0') }},ip={{ hostvars[groups['lxc_containers'][0]]['ansible_host'] | default('192.168.0.10') }}/24,gw={{ gw | default('192.168.0.1') }} \
     --unprivileged 1 \
     --features nesting=1 \
     --password {{ lxc_password | default('password') }}
   when: lxc_check.rc != 0
 
 - name: Start container
-  shell: pct start {{ vmid | default('114') }}
+  ansible.builtin.shell: pct start {{ vmid | default('114') }}
   when: lxc_check.rc != 0 or "stopped" in lxc_check.stdout
-  ignore_errors: yes
+  ignore_errors: true
 
 - name: Wait for container to be ready
-  wait_for:
+  ansible.builtin.wait_for:
     timeout: 10
   when: lxc_check.rc != 0
 
 - name: Ensure .ssh directory exists in container
-  shell: pct exec {{ vmid | default('114') }} -- mkdir -p /root/.ssh
+  ansible.builtin.shell: pct exec {{ vmid | default('114') }} -- mkdir -p /root/.ssh
   when: lxc_check.rc != 0
 
 - name: Push SSH key to container
-  shell: |
+  ansible.builtin.shell: |
     pct push {{ vmid | default('114') }} /home/james/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
     pct exec {{ vmid | default('114') }} -- chmod 600 /root/.ssh/authorized_keys
     pct exec {{ vmid | default('114') }} -- chown root:root /root/.ssh/authorized_keys
   when: lxc_check.rc != 0
-  ignore_errors: yes
+  ignore_errors: true
 
 - name: Install Python and SSH in container
-  shell: |
-    pct exec {{ vmid | default('114') }} -- apk add python3 openssh
-    pct exec {{ vmid | default('114') }} -- rc-update add sshd
-    pct exec {{ vmid | default('114') }} -- service sshd start
+  ansible.builtin.shell: |
+    export http_proxy=""
+    export https_proxy=""
+    pct exec {{ vmid | default('114') }} -- dnf install -y python3 openssh-server openssh-clients
+    pct exec {{ vmid | default('114') }} -- systemctl enable --now sshd
   when: lxc_check.rc != 0
+
+- name: Ensure TUN/TAP enabled in LXC config
+  ansible.builtin.blockinfile:
+    path: /etc/pve/nodes/{{ ansible_hostname }}/lxc/{{ vmid | default('114') }}.conf
+    block: |
+      lxc.cgroup2.devices.allow: c 10:200 rwm
+      lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
+    marker: "# {mark} ANSIBLE MANAGED: TUN DEVICE"
+  register: tun_config
+
+- name: Restart container for TUN config
+  ansible.builtin.shell: pct reboot {{ vmid | default('114') }}
+  when: tun_config.changed

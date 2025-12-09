@@ -1,0 +1,15 @@
+[Unit]
+Description=Squid Proxy Server
+After=network-online.target
+
+[Container]
+Image=localhost/squid:latest
+ContainerName=squid-proxy
+PublishPort=3128:3128
+Volume=squid-cache.volume:/var/cache/squid
+Volume=/opt/homelab/squid/squid.conf:/etc/squid/squid.conf
+Volume=/opt/homelab/squid/ssl_cert:/etc/squid/ssl_cert
+Network=proxy.network
+
+[Service]
+Restart=always

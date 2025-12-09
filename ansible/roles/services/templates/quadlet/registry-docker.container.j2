@@ -1,0 +1,14 @@
+[Unit]
+Description=Container Registry Mirror (Docker Hub)
+After=network-online.target
+
+[Container]
+Image=docker.io/library/registry:2
+ContainerName=container-mirror
+PublishPort=5000:5000
+Environment=REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io
+Volume=registry-data.volume:/var/lib/registry
+Network=proxy.network
+
+[Service]
+Restart=always

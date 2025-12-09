@@ -9,6 +9,7 @@
   roles:
     - provision_lxc
     - host_config
+    - verify
 
 - name: Setup Services on LXC
   hosts: lxc_containers
@@ -17,7 +18,7 @@
     # technitium_password: "{{ lookup('community.general.bitwarden', 'technitium_password') }}"
   roles:
     - common
-    - docker
+    - podman_host
     - services
     - verify
 

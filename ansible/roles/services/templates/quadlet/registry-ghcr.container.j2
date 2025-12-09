@@ -1,0 +1,14 @@
+[Unit]
+Description=Container Registry Mirror (GHCR)
+After=network-online.target
+
+[Container]
+Image=docker.io/library/registry:2
+ContainerName=container-mirror-ghcr
+PublishPort=5001:5000
+Environment=REGISTRY_PROXY_REMOTEURL=https://ghcr.io
+Volume=registry-ghcr-data.volume:/var/lib/registry
+Network=proxy.network
+
+[Service]
+Restart=always

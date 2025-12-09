@@ -1,21 +1,15 @@
 ---
 - name: Create app directory
-  file:
+  ansible.builtin.file:
     path: /opt/homelab
     state: directory
     mode: '0755'
 
 - name: Copy Squid build context
-  copy:
+  ansible.builtin.copy:
     src: "{{ playbook_dir }}/../docker/squid"
     dest: /opt/homelab/
     mode: '0755'
-
-- name: Generate Docker Compose file
-  template:
-    src: docker-compose.yml.j2
-    dest: /opt/homelab/docker-compose.yml
-
 
 - name: Generate self-signed CA for Squid
   shell: |
@@ -30,11 +24,52 @@
     creates: /opt/homelab/squid/ssl_cert/myCA.pem
 
 - name: Ensure correct permissions for Squid CA
-  file:
+  ansible.builtin.file:
     path: /opt/homelab/squid/ssl_cert/myCA.pem
     mode: '0644'
 
-- name: Deploy Docker Compose stack
-  shell: docker compose up -d --build
-  args:
-    chdir: /opt/homelab
+- name: Build Squid Image (Podman)
+  ansible.builtin.command: podman build -t localhost/squid:latest /opt/homelab/squid
+  changed_when: true 
+
+- name: Deploy Quadlet Network
+  ansible.builtin.copy:
+    src: quadlet/proxy.network
+    dest: /etc/containers/systemd/proxy.network
+    mode: '0644'
+  notify: reload_systemd
+
+- name: Deploy Quadlet Volumes
+  ansible.builtin.copy:
+    src: "quadlet/{{ item | basename }}"
+    dest: "/etc/containers/systemd/{{ item | basename }}"
+    mode: '0644'
+  with_fileglob:
+    - "../files/quadlet/*.volume"
+  notify: reload_systemd
+
+- name: Deploy Quadlet Services
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/containers/systemd/{{ item | basename | regex_replace('.j2$', '') }}"
+    mode: '0644'
+  with_fileglob:
+    - "../templates/quadlet/*.container.j2"
+  notify: reload_systemd
+
+- name: Trigger systemd reload
+  ansible.builtin.meta: flush_handlers
+
+- name: Start Services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - proxy-network.service
+    - technitium.service
+    - squid.service
+    - registry-docker.service
+    - registry-ghcr.service
+    - registry-quay.service
+    - cert-server.service

@@ -1,0 +1,14 @@
+[Unit]
+Description=Container Registry Mirror (Quay)
+After=network-online.target
+
+[Container]
+Image=docker.io/library/registry:2
+ContainerName=container-mirror-quay
+PublishPort=5002:5000
+Environment=REGISTRY_PROXY_REMOTEURL=https://quay.io
+Volume=registry-quay-data.volume:/var/lib/registry
+Network=proxy.network
+
+[Service]
+Restart=always

@@ -1,30 +1,30 @@
 ---
 - name: Ensure .ssh directory exists
-  file:
+  ansible.builtin.file:
     path: /root/.ssh
     state: directory
     mode: '0700'
   when: ansible_user_id == 'root'
 
 - name: Ensure .ssh directory exists (user)
-  file:
+  ansible.builtin.file:
     path: "~{{ ansible_user_id }}/.ssh"
     state: directory
     mode: '0700'
   when: ansible_user_id != 'root'
 
 - name: Generate SSH key for the user
-  user:
+  ansible.builtin.user:
     name: "{{ ansible_user_id }}"
-    generate_ssh_key: yes
+    generate_ssh_key: true
     ssh_key_type: ed25519
     ssh_key_file: .ssh/id_ed25519
 
 - name: Fetch public key
-  fetch:
+  ansible.builtin.fetch:
     src: "~{{ ansible_user_id }}/.ssh/id_ed25519.pub"
     dest: "buffer/{{ inventory_hostname }}-id_ed25519.pub"
-    flat: yes
+    flat: true
 
 - name: Distribute keys to all hosts
   authorized_key:
@@ -35,19 +35,38 @@
     - "buffer/*-id_ed25519.pub"
 
 - name: Update /etc/hosts with mesh nodes
-  blockinfile:
+  ansible.builtin.blockinfile:
     path: /etc/hosts
     marker: "# {mark} ANSIBLE MANAGED: SSH MESH HOSTS"
     block: |
       {% for host in groups['all'] %}
       # {{ host }}
+      {% set alias_name = hostvars[host]['system_hostname'] | default('') %}
       {% if hostvars[host]['ansible_facts']['tailscale0']['ipv4']['address'] is defined %}
-      {{ hostvars[host]['ansible_facts']['tailscale0']['ipv4']['address'] }} {{ host }}
+      {{ hostvars[host]['ansible_facts']['tailscale0']['ipv4']['address'] }} {{ host }} {{ alias_name }}
       {% endif %}
       {% if hostvars[host]['ansible_host'] is defined %}
-      {{ hostvars[host]['ansible_host'] }} {{ host }}
+      {{ hostvars[host]['ansible_host'] }} {{ host }} {{ alias_name }}
       {% endif %}
       {% endfor %}
   become: true
   tags: [ssh, mesh, hosts]
+
+- name: Update SSH Config with inventory hosts
+  ansible.builtin.blockinfile:
+    path: "~{{ ansible_user_id }}/.ssh/config"
+    create: true
+    mode: '0600'
+    owner: "{{ ansible_user_id }}"
+    marker: "# {mark} ANSIBLE MANAGED: SSH CONFIG"
+    block: |
+      {% for host in groups['all'] %}
+      Host {{ host }} {{ hostvars[host]['system_hostname'] | default('') }}
+          HostName {{ hostvars[host]['ansible_host'] | default(host) }}
+          User {{ hostvars[host]['ansible_user'] | default(ansible_user_id) }}
+          IdentityFile ~/.ssh/id_ed25519
+          StrictHostKeyChecking no
+          UserKnownHostsFile /dev/null
+      {% endfor %}
+  tags: [ssh, mesh, config]
 
