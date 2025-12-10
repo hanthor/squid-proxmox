@@ -32,14 +32,8 @@
       STATUS=$2
       
       function set_proxy() {
-          # 1. Environment Variables
-          cat <<EOF > /etc/profile.d/proxy.sh
-      export http_proxy="http://$PROXY_IP:$PROXY_PORT"
-      export https_proxy="http://$PROXY_IP:$PROXY_PORT"
-      export ftp_proxy="http://$PROXY_IP:$PROXY_PORT"
-      export no_proxy="localhost,127.0.0.1,192.168.0.0/16,::1,10.0.0.0/8,172.16.0.0/12"
-      EOF
-          chmod 644 /etc/profile.d/proxy.sh
+          # 1. Environment Variables - DISABLED per user request
+          rm -f /etc/profile.d/proxy.sh
       
           # 2. DNF (Fedora/RHEL)
           if [ -d "/etc/dnf" ]; then
@@ -106,16 +100,10 @@
   when: nm_enabled | default(true)
   tags: [proxy]
 
-- name: Configure Static Proxy (Environment)
-  copy:
-    dest: /etc/profile.d/proxy.sh
-    mode: '0644'
-    content: |
-      export http_proxy="http://{{ proxy_server_ip }}:{{ proxy_port }}"
-      export https_proxy="http://{{ proxy_server_ip }}:{{ proxy_port }}"
-      export ftp_proxy="http://{{ proxy_server_ip }}:{{ proxy_port }}"
-      export no_proxy="localhost,127.0.0.1,192.168.0.0/16,::1,10.0.0.0/8,172.16.0.0/12"
-  when: not (nm_enabled | default(true))
+- name: Remove Static Proxy (Environment)
+  file:
+    path: /etc/profile.d/proxy.sh
+    state: absent
   tags: [proxy, env]
 
 - name: Configure Static Proxy (APT)
@@ -155,6 +143,13 @@
   notify: update_ca_debian
   tags: [proxy, ca]
 
+- name: Sanitize CA Certificate (Remove Private Key if present)
+  shell: |
+    sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "/usr/local/share/ca-certificates/squid-ca.crt" > "/usr/local/share/ca-certificates/squid-ca.crt.clean" && \
+    mv "/usr/local/share/ca-certificates/squid-ca.crt.clean" "/usr/local/share/ca-certificates/squid-ca.crt"
+  when: ansible_facts['os_family'] == "Debian" and ca_download is success
+  tags: [proxy, ca]
+
 - name: Update CA Trust (Debian)
   command: update-ca-certificates
   when: ansible_facts['os_family'] == "Debian"
@@ -177,78 +172,7 @@
   changed_when: false
   tags: [proxy, ca]
 
-- name: Check for certutil
-  command: which certutil
-  register: certutil_check
-  ignore_errors: true
-  changed_when: false
-  tags: [proxy, ca, browser]
-
-- name: Install nss-tools (Fedora/RHEL DNF)
-  dnf:
-    name: nss-tools
-    state: present
-  when: ansible_facts['os_family'] == "RedHat" and ansible_pkg_mgr != 'atomic_container' and certutil_check.rc != 0
-  tags: [proxy, ca, browser]
-
-- name: Install nss-tools (Fedora Atomic)
-  command: rpm-ostree install --apply-live -y nss-tools
-  when: ansible_facts['os_family'] == "RedHat" and ansible_pkg_mgr == 'atomic_container' and certutil_check.rc != 0
-  tags: [proxy, ca, browser]
-
-- name: Install libnss3-tools (Debian/Ubuntu)
-  apt:
-    name: libnss3-tools
-    state: present
-  when: ansible_facts['os_family'] == "Debian"
-  tags: [proxy, ca, browser]
-
-- name: Trust Squid CA in Zen Browser (Flatpak)
-  shell: |
-    # Define target flatpak ID and search path
-    FLATPAK_ID="app.zen_browser.zen"
-    SEARCH_PATH="$HOME/.var/app/$FLATPAK_ID"
-    
-    # Check if directory exists
-    if [ ! -d "$SEARCH_PATH" ]; then
-        echo "Zen Browser directory not found at $SEARCH_PATH, skipping..."
-        exit 0
-    fi
-
-    # Determine CA Cert path
-    SQUID_CERT_PATH=""
-    if [ -f "/etc/pki/ca-trust/source/anchors/squid-ca.pem" ]; then
-        SQUID_CERT_PATH="/etc/pki/ca-trust/source/anchors/squid-ca.pem"
-    elif [ -f "/usr/local/share/ca-certificates/squid-ca.crt" ]; then
-        SQUID_CERT_PATH="/usr/local/share/ca-certificates/squid-ca.crt"
-    fi
-
-    if [ -z "$SQUID_CERT_PATH" ]; then
-        echo "Squid CA certificate not found on system."
-        exit 1
-    fi
-
-    # Find all cert9.db (SQLite) files
-    found_db=0
-    find "$SEARCH_PATH" -name "cert9.db" 2>/dev/null | while read db_file; do
-        db_dir=$(dirname "$db_file")
-        echo "Processing profile: $db_dir"
-        
-        # Check if cert exists
-        certutil -L -d "sql:$db_dir" | grep -q "SquidCA"
-        if [ $? -ne 0 ]; then
-            echo "Adding SquidCA to $db_dir"
-            # Trust args: "C,," -> Trusted CA for SSL, no trust specified for Email/Obj
-            certutil -A -n "SquidCA" -t "C,," -d "sql:$db_dir" -i "$SQUID_CERT_PATH"
-        else
-            echo "SquidCA already present in $db_dir"
-        fi
-        found_db=1
-    done
-  become: true
-  become_user: "{{ ansible_user }}"
-  tags: [proxy, ca, browser]
-  ignore_errors: true
+# Browser/NSS Trust tasks removed per user request (Web traffic proxy support dropped)
 
 
 # --- Container Registry Mirrors (Podman) ---

@@ -1,0 +1,55 @@
+---
+- name: Harvest Configurations
+  hosts: clients
+  gather_facts: yes
+  tasks:
+    - name: Ensure brew is available (check path)
+      stat:
+        path: /home/linuxbrew/.linuxbrew/bin/brew
+      register: brew_bin
+
+    - name: Generate Brewfile dump
+      shell: /home/linuxbrew/.linuxbrew/bin/brew bundle dump --force --file=/tmp/Brewfile_{{ inventory_hostname }}
+      when: brew_bin.stat.exists
+      ignore_errors: true
+
+    - name: Get Flatpak list
+      shell: flatpak list --app --columns=application > /tmp/flatpaks_{{ inventory_hostname }}.txt
+      ignore_errors: true
+
+    - name: Create local harvest directory
+      delegate_to: localhost
+      file:
+        path: "{{ playbook_dir }}/../harvested_configs/{{ inventory_hostname }}"
+        state: directory
+        mode: '0755'
+
+    - name: Fetch Brewfile
+      fetch:
+        src: /tmp/Brewfile_{{ inventory_hostname }}
+        dest: "{{ playbook_dir }}/../harvested_configs/{{ inventory_hostname }}/Brewfile"
+        flat: yes
+      when: brew_bin.stat.exists
+      ignore_errors: true
+
+    - name: Fetch Flatpak list
+      fetch:
+        src: /tmp/flatpaks_{{ inventory_hostname }}.txt
+        dest: "{{ playbook_dir }}/../harvested_configs/{{ inventory_hostname }}/flatpaks.txt"
+        flat: yes
+      ignore_errors: true
+
+    - name: Archive key dotfiles
+      shell: |
+        tar -czf /tmp/dotfiles_{{ inventory_hostname }}.tar.gz \
+        -C {{ ansible_env.HOME }} .bashrc .zshrc .config .gitconfig .ssh/config
+      ignore_errors: true
+      args:
+        warn: false
+
+    - name: Fetch Dotfiles Archive
+      fetch:
+        src: /tmp/dotfiles_{{ inventory_hostname }}.tar.gz
+        dest: "{{ playbook_dir }}/../harvested_configs/{{ inventory_hostname }}/dotfiles.tar.gz"
+        flat: yes
+      ignore_errors: true

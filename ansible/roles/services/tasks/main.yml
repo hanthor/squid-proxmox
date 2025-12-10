@@ -10,6 +10,7 @@
     src: "{{ playbook_dir }}/../docker/squid"
     dest: /opt/homelab/
     mode: '0755'
+  register: squid_context
 
 - name: Generate self-signed CA for Squid
   shell: |
@@ -22,6 +23,7 @@
     chmod 755 /opt/homelab/squid/ssl_cert
   args:
     creates: /opt/homelab/squid/ssl_cert/myCA.pem
+  register: squid_ca
 
 - name: Ensure correct permissions for Squid CA
   ansible.builtin.file:
@@ -30,7 +32,8 @@
 
 - name: Build Squid Image (Podman)
   ansible.builtin.command: podman build -t localhost/squid:latest /opt/homelab/squid
-  changed_when: true 
+  when: squid_context.changed or squid_ca.changed
+  notify: restart_squid
 
 - name: Deploy Quadlet Network
   ansible.builtin.copy:

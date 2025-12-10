@@ -1,0 +1,41 @@
+---
+# Main Site Playbook
+
+# 1. Proxmox Provisioning (Ad-Hoc / Control Node)
+- name: Provision Proxmox Resources
+  hosts: proxmox
+  gather_facts: false
+  roles:
+    - role: proxmox_provision
+      tags: [provision]
+
+# 2. Clients Configuration (Workstations)
+- name: Configure Clients (Networking, Proxy, Apps)
+  hosts: clients
+  become: true
+  roles:
+    - role: client_networking
+      tags: [networking, proxy]
+    - role: dotfiles_chezmoi
+      tags: [dotfiles, apps]
+      vars:
+        # Assuming dotfiles_repo is defined in group_vars or inventory
+        pass: true
+
+# 3. Servers Configuration (VPS, Proxmox Host maintenance)
+- name: Configure Servers (Terminal/SSH only)
+  hosts: servers
+  become: true
+  roles:
+    - role: dotfiles_chezmoi
+      tags: [dotfiles]
+      # No client_networking (No proxy forced)
+    
+# 4. SSH Mesh / Verify
+- name: Verify Setup
+  hosts: all
+  tasks:
+    - name: Check Tailscale Status
+      command: tailscale status
+      changed_when: false
+      ignore_errors: true

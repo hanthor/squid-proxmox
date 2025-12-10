@@ -1,0 +1,130 @@
+---
+- name: Set System Hostname
+  hostname:
+    name: "{{ system_hostname }}"
+  when: system_hostname is defined
+  tags: [hostname]
+
+- name: Ensure NetworkManager dispatcher directory exists
+  file:
+    path: /etc/NetworkManager/dispatcher.d
+    state: directory
+    mode: '0755'
+  when: nm_enabled | default(true)
+  tags: [proxy, dns]
+
+- name: Remove Stale Proxy Environment Scripts
+  file:
+    path: /etc/profile.d/proxy.sh
+    state: absent
+  tags: [proxy]
+
+- name: Deploy NetworkManager Dispatcher Script for Proxy
+  copy:
+    dest: /etc/NetworkManager/dispatcher.d/99-squid-proxy
+    mode: '0755'
+    content: |
+      #!/bin/bash
+      # This script sets/unsets proxy settings based on the active connection.
+      
+      # Configuration
+      PROXY_IP="{{ proxy_server_ip }}"
+      PROXY_PORT="{{ proxy_port }}"
+      
+      # MODIFY THIS: Add your Home Lab WIFI SSID or 'Wired connection' name here
+      TRUSTED_CONNECTIONS='("Wired connection 1" "MyHomeSSID" "tailscale0")' 
+      
+      INTERFACE=$1
+      STATUS=$2
+      
+      function set_proxy() {
+          # 1. Environment Variables - DISABLED
+          rm -f /etc/profile.d/proxy.sh
+      
+          # 2. DNF (Fedora/RHEL)
+          if [ -d "/etc/dnf" ]; then
+              if ! grep -q "proxy=http://$PROXY_IP:$PROXY_PORT" /etc/dnf/dnf.conf; then
+                  echo "proxy=http://$PROXY_IP:$PROXY_PORT" >> /etc/dnf/dnf.conf
+              fi
+          fi
+      
+          # 3. APT (Debian/Ubuntu)
+          if [ -d "/etc/apt/apt.conf.d" ]; then
+              cat <<EOF > /etc/apt/apt.conf.d/01proxy
+      Acquire::http::Proxy "http://$PROXY_IP:$PROXY_PORT";
+      Acquire::https::Proxy "http://$PROXY_IP:$PROXY_PORT";
+      EOF
+          fi
+      }
+      
+      function unset_proxy() {
+          # 1. Environment Variables
+          rm -f /etc/profile.d/proxy.sh
+      
+          # 2. DNF
+          if [ -d "/etc/dnf" ]; then
+              sed -i "/proxy=http:\/\/$PROXY_IP:$PROXY_PORT/d" /etc/dnf/dnf.conf
+          fi
+      
+          # 3. APT
+          rm -f /etc/apt/apt.conf.d/01proxy
+      }
+      
+      if [[ "$STATUS" == "up" ]]; then
+          # Check if current connection is in TRUSTED_CONNECTIONS or check subnet
+          # For simplicity, we can check if we can ping the internal proxy IP with low latency/directly
+          if ping -c 1 -W 1 "$PROXY_IP" &> /dev/null; then
+               set_proxy
+          else
+               unset_proxy
+          fi
+      fi
+      
+      if [[ "$STATUS" == "down" ]]; then
+          unset_proxy
+      fi
+  when: nm_enabled | default(true)
+  tags: [proxy, dns]
+
+- name: Trigger NetworkManager Dispatcher (Run once to apply)
+  command: /etc/NetworkManager/dispatcher.d/99-squid-proxy eth0 up
+  ignore_errors: true
+  changed_when: false
+  when: nm_enabled | default(true)
+  tags: [proxy]
+
+- name: Download CA Certificate (Debian)
+  get_url:
+    url: "http://{{ proxy_server_ip }}:{{ ca_cert_port }}/myCA.pem"
+    dest: "/usr/local/share/ca-certificates/squid-ca.crt"
+    mode: '0644'
+  when: ansible_facts['os_family'] == "Debian"
+  ignore_errors: true
+  register: ca_download
+  tags: [proxy, ca]
+
+- name: Sanitize CA Certificate (Remove Private Key if present)
+  shell: |
+    sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "/usr/local/share/ca-certificates/squid-ca.crt" > "/usr/local/share/ca-certificates/squid-ca.crt.clean" && \
+    mv "/usr/local/share/ca-certificates/squid-ca.crt.clean" "/usr/local/share/ca-certificates/squid-ca.crt"
+  when: ansible_facts['os_family'] == "Debian" and ca_download is success
+  tags: [proxy, ca]
+
+- name: Update CA Trust (Debian)
+  command: update-ca-certificates
+  when: ansible_facts['os_family'] == "Debian" and ca_download is success
+  tags: [proxy, ca]
+
+- name: Download CA Certificate (RedHat)
+  get_url:
+    url: "http://{{ proxy_server_ip }}:{{ ca_cert_port }}/myCA.pem"
+    dest: "/etc/pki/ca-trust/source/anchors/squid-ca.pem"
+    mode: '0644'
+  when: ansible_facts['os_family'] == "RedHat"
+  ignore_errors: true
+  tags: [proxy, ca]
+
+- name: Update CA Trust (RedHat)
+  command: update-ca-trust
+  when: ansible_facts['os_family'] == "RedHat"
+  tags: [proxy, ca]

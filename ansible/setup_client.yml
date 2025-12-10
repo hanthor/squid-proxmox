@@ -1,0 +1,15 @@
+---
+- name: Setup New Device
+  hosts: all
+- name: Setup New Device
+  hosts: all
+  become: true
+      
+  roles:
+    - role: bootstrap_tailscale
+      when: setup_tailscale | default(true)
+    
+    - role: bootstrap_homebrew
+      when: ansible_system == "Linux"
+      
+    - role: dotfiles_chezmoi

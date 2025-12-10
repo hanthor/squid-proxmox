@@ -1,0 +1,50 @@
+---
+- name: Install Dependencies (Debian/Ubuntu)
+  apt:
+    name:
+      - build-essential
+      - curl
+      - file
+      - git
+    state: present
+    update_cache: yes
+  when: ansible_os_family == "Debian"
+
+- name: Install Dependencies (RedHat/Fedora)
+  dnf:
+    name:
+      - curl
+      - file
+      - git
+      - gcc
+    state: present
+  when: ansible_os_family == "RedHat" and ansible_pkg_mgr != "atomic_container"
+
+- name: Install Dependencies (Atomic/Bootc)
+  command: rpm-ostree install --apply-live -y curl file git gcc
+  when: ansible_pkg_mgr == "atomic_container"
+  ignore_errors: true # Might be baked in, or fail if live update not supported
+
+- name: Check if Homebrew is installed
+  stat:
+    path: /home/linuxbrew/.linuxbrew/bin/brew
+  register: brew_check
+
+- name: Install Homebrew
+  shell: |
+    NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  when: not brew_check.stat.exists
+  become: false # Homebrew install script recommends not running as root? It usually handles sudo internally or asks. 
+  # Actually, on Linux/Standard, it installs to /home/linuxbrew which needs sudo to create directory, then chown. 
+  # The script handles it. But Ansible `shell` runs as root if `become: true` is set in playbook.
+  # Best to run as the target user but maybe ensure /home/linuxbrew exists?
+  # The install script requires the user to have sudo access.
+  become_user: "{{ ansible_user }}"
+  
+- name: Ensure Homebrew is in PATH (profile.d)
+  copy:
+    dest: /etc/profile.d/homebrew.sh
+    content: |
+      eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+    mode: '0644'
+  become: true

@@ -41,6 +41,15 @@
     --password {{ lxc_password | default('password') }}
   when: lxc_check.rc != 0
 
+- name: Update LXC container resources (if exists)
+  ansible.builtin.shell: |
+    pct set {{ vmid | default('114') }} \
+    --cores {{ cores | default('2') }} \
+    --memory {{ memory | default('2048') }} \
+    --swap {{ swap | default('512') }}
+  when: lxc_check.rc == 0
+  changed_when: false
+
 - name: Start container
   ansible.builtin.shell: pct start {{ vmid | default('114') }}
   when: lxc_check.rc != 0 or "stopped" in lxc_check.stdout
@@ -73,7 +82,7 @@
 
 - name: Ensure TUN/TAP enabled in LXC config
   ansible.builtin.blockinfile:
-    path: /etc/pve/nodes/{{ ansible_hostname }}/lxc/{{ vmid | default('114') }}.conf
+    path: /etc/pve/nodes/{{ ansible_facts['hostname'] }}/lxc/{{ vmid | default('114') }}.conf
     block: |
       lxc.cgroup2.devices.allow: c 10:200 rwm
       lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file

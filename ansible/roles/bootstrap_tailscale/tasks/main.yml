@@ -1,0 +1,46 @@
+---
+- name: Add Tailscale Repo (RedHat/CentOS/Fedora)
+  command: dnf config-manager --add-repo https://pkgs.tailscale.com/stable/{{ ansible_distribution|lower }}/{{ ansible_distribution_major_version }}/tailscale.repo
+  when: ansible_os_family == "RedHat" and ansible_pkg_mgr != "atomic_container"
+  ignore_errors: true
+
+- name: Add Tailscale Repo (Fedora Atomic/Bootc)
+  get_url:
+    url: https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+    dest: /etc/yum.repos.d/tailscale.repo
+  when: ansible_pkg_mgr == "atomic_container"
+
+- name: Install Tailscale (Standard DNF)
+  dnf:
+    name: tailscale
+    state: latest
+  when: ansible_pkg_mgr == "dnf"
+
+- name: Install Tailscale (Atomic/Bootc)
+  command: rpm-ostree install --apply-live -y tailscale
+  when: ansible_pkg_mgr == "atomic_container"
+  register: rpm_ostree_install
+  changed_when: "'No changes' not in rpm_ostree_install.stdout"
+  failed_when: 
+    - rpm_ostree_install.rc != 0
+    - "'already installed' not in rpm_ostree_install.stderr"
+
+- name: Install Tailscale (Apt)
+  shell: |
+    curl -fsSL https://tailscale.com/install.sh | sh
+  when: ansible_os_family == "Debian"
+  args:
+    creates: /usr/bin/tailscale
+
+- name: Enable and Start Tailscaled
+  service:
+    name: tailscaled
+    state: started
+    enabled: yes
+
+- name: Tailscale Up
+  command: tailscale up --authkey={{ tailscale_authkey }} --hostname={{ inventory_hostname }}
+  when: tailscale_authkey is defined
+  register: tailscale_up
+  changed_when: tailscale_up.rc == 0
+  ignore_errors: true # Ignore if already up or authkey invalid, don't break run

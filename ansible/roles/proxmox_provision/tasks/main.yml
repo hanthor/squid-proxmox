@@ -1,0 +1,52 @@
+---
+# Note: Requires community.proxmox collection
+- name: Provision LXC Containers
+  community.proxmox.proxmox_lxc:
+    api_host: "{{ proxmox_api_host }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password | default(omit) }}"
+    api_token_id: "{{ proxmox_api_token_id | default(omit) }}"
+    api_token_secret: "{{ proxmox_api_token_secret | default(omit) }}"
+    node: "{{ item.node }}"
+    vmid: "{{ item.vmid }}"
+    hostname: "{{ item.hostname }}"
+    password: "{{ item.password }}"
+    ostemplate: "{{ item.ostemplate }}"
+    storage: "{{ item.storage | default('local-lvm') }}"
+    memory: "{{ item.memory | default(512) }}"
+    swap: "{{ item.swap | default(512) }}"
+    cores: "{{ item.cores | default(1) }}"
+    netif: "{{ item.netif | default('{\"net0\":\"name=eth0,ip=dhcp,bridge=vmbr0\"}') }}"
+    state: present
+    start_on_boot: yes
+  loop: "{{ proxmox_lxcs }}"
+  when: proxmox_lxcs is defined
+  delegate_to: localhost
+
+- name: Provision KVM VMs (Cloud-Init)
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ proxmox_api_host }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password | default(omit) }}"
+    api_token_id: "{{ proxmox_api_token_id | default(omit) }}"
+    api_token_secret: "{{ proxmox_api_token_secret | default(omit) }}"
+    node: "{{ item.node }}"
+    vmid: "{{ item.vmid }}"
+    name: "{{ item.name }}"
+    scsihw: virtio-scsi-pci
+    memory: "{{ item.memory | default(2048) }}"
+    cores: "{{ item.cores | default(2) }}"
+    net:
+      net0: "model=virtio,bridge=vmbr0"
+    ide:
+      ide2: "local-lvm:cloudinit"
+    scsi:
+      scsi0: "{{ item.storage | default('local-lvm') }}:{{ item.disk_size | default(32) }}"
+    boot: "order=scsi0;ide2;net0"
+    serial:
+      serial0: "socket"
+    vga: "serial0"
+    state: present
+  loop: "{{ proxmox_vms }}"
+  when: proxmox_vms is defined
+  delegate_to: localhost

@@ -1,0 +1,51 @@
+---
+- name: Set dotfiles source path
+  set_fact:
+    chezmoi_source_src: "{{ playbook_dir }}/../dotfiles"
+    chezmoi_dest_dir: "{{ ansible_env.HOME }}/.local/share/chezmoi"
+
+- name: Sync Dotfiles to Target
+  synchronize:
+    src: "{{ chezmoi_source_src }}/"
+    dest: "{{ chezmoi_dest_dir }}/"
+    delete: yes
+    recursive: yes
+  # dependent on rsync being installed on both ends, usually true for standard linux
+  # If localhost is the target, copy might be safer/simpler if synchronize fails or complexity arises
+  # But synchronize is good for directory mirroring.
+  # Let's use `copy` for simplicity if running locally or `synchronize`? 
+  # Actually `copy` module is safer for inconsistent environments if size isn't huge.
+  # existing dotfiles are small.
+  # Let's use `copy` to avoid rsync dependency issues on minimal containers.
+
+- name: Copy Dotfiles to Target
+  copy:
+    src: "{{ chezmoi_source_src }}/"
+    dest: "{{ chezmoi_dest_dir }}/"
+    mode: '0600'
+    directory_mode: '0700'
+    force: yes
+
+- name: Install chezmoi
+  command: /home/linuxbrew/.linuxbrew/bin/brew install chezmoi
+  become: false
+  environment:
+    PATH: "/home/linuxbrew/.linuxbrew/bin:{{ ansible_env.PATH }}"
+  register: chezmoi_install
+  changed_when: "'already installed' not in chezmoi_install.stdout"
+
+- name: Apply Dotfiles
+  command: /home/linuxbrew/.linuxbrew/bin/chezmoi apply --source {{ chezmoi_dest_dir }}
+  become: false
+  environment:
+    PATH: "/home/linuxbrew/.linuxbrew/bin:{{ ansible_env.PATH }}"
+  register: chezmoi_apply
+  changed_when: "'Applying' in chezmoi_apply.stdout"
+
+- name: Install Brewfile Bundle
+  command: /home/linuxbrew/.linuxbrew/bin/brew bundle --global
+  become: false
+  environment:
+    PATH: "/home/linuxbrew/.linuxbrew/bin:{{ ansible_env.PATH }}"
+  # We rely on chezmoi placing ~/.Brewfile from dot_Brewfile
+  ignore_errors: true

@@ -1,4 +1,8 @@
----
 - name: reload_systemd
   systemd:
     daemon_reload: yes
+
+- name: restart_squid
+  service:
+    name: squid
+    state: restarted

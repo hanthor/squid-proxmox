@@ -10,6 +10,10 @@ default:
 deps:
     ansible-galaxy install -r ansible/requirements.yml
 
+# Bootstrap Development Environment (tools)
+bootstrap:
+    @scripts/bootstrap_dev.sh
+
 # Provision everything (LXC, Services, Clients, Mesh)
 all:
     cd ansible && ansible-playbook playbook.yml
@@ -17,6 +21,9 @@ all:
 # Provision only the Proxmox LXC container
 lxc:
     cd ansible && ansible-playbook playbook.yml --tags provision_lxc
+
+# Deploy Everything (Update facts + Provision All)
+deploy: facts all
 
 # Deploy/Update Services (Squid, Technitium, Mirrors)
 services:
@@ -48,6 +55,14 @@ hostname:
 # Quick-update Proxy Policy (allow unsigned)
 policy:
     cd ansible && ansible-playbook playbook.yml --tags mirrors
+
+# Update inventory.yml with system facts (OS, Kernel, CPU, RAM)
+facts:
+    cd ansible && ansible-playbook update_inventory.yml
+
+# Manage Cron Jobs
+cron:
+    @python3 ansible/scripts/manage_cron.py
 
 # Lint Ansible files
 lint:
